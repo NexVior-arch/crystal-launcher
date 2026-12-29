@@ -1,6 +1,7 @@
 mod halaman;
 mod modrinth;
 mod simpan;
+mod tema;
 
 static FOLDER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
@@ -10,10 +11,7 @@ pub(crate) fn folder_data() -> std::path::PathBuf {
 
 use eframe::egui::{self, pos2, vec2, Color32, Rect, RichText};
 
-const BG: Color32 = Color32::from_rgb(13, 15, 20);
-const PANEL: Color32 = Color32::from_rgb(23, 26, 34);
-const UNGU: Color32 = Color32::from_rgb(139, 92, 246);
-const SIAN: Color32 = Color32::from_rgb(34, 211, 238);
+use tema::*;
 
 const MENU: [&str; 8] = ["Beranda", "Instans", "Mod", "Pengoptimal", "Skin", "Akun", "Kontrol", "Pengaturan"];
 const MODS: [&str; 5] = ["Sodium", "Lithium", "FerriteCore", "ImmediatelyFast", "EntityCulling"];
@@ -66,15 +64,7 @@ struct Launcher {
 
 impl Launcher {
     fn baru(cc: &eframe::CreationContext) -> Self {
-        let mut v = egui::Visuals::dark();
-        v.panel_fill = BG;
-        v.selection.bg_fill = UNGU;
-        cc.egui_ctx.set_visuals(v);
-        cc.egui_ctx.style_mut(|s| {
-            s.spacing.interact_size.y = 40.0;
-            s.spacing.button_padding = vec2(14.0, 8.0);
-            s.spacing.item_spacing = vec2(10.0, 10.0);
-        });
+        tema::pasang(&cc.egui_ctx);
         let latar = image::load_from_memory(include_bytes!("../assets/latar.jpg")).ok().map(|g| {
             let g = g.to_rgba8();
             let ukuran = [g.width() as usize, g.height() as usize];
@@ -82,11 +72,11 @@ impl Launcher {
             cc.egui_ctx.load_texture("latar", warna, egui::TextureOptions::LINEAR)
         });
         let s = simpan::muat().unwrap_or_else(|| simpan::Simpanan { opsi: CPVP, gerak: true, data: Default::default() });
-        Self { halaman: 0, menu: false, latar, gerak: s.gerak, status: "Siap", opsi: s.opsi, data: s.data, tersimpan: String::new() }
+        Self { halaman: 0, menu: true, latar, gerak: s.gerak, status: "Siap", opsi: s.opsi, data: s.data, tersimpan: String::new() }
     }
 
-    fn beranda(&mut self, ui: &mut egui::Ui) {
-        let (kotak, _) = ui.allocate_exact_size(vec2(ui.available_width(), 180.0), egui::Sense::hover());
+    fn hero(&mut self, ui: &mut egui::Ui) {
+        let (k, _) = ui.allocate_exact_size(vec2(ui.available_width(), 196.0), egui::Sense::hover());
         if let Some(t) = &self.latar {
             let mut geser = 0.0;
             if self.gerak {
@@ -94,31 +84,49 @@ impl Launcher {
                 geser = 0.15 * (0.5 - 0.5 * (waktu * std::f64::consts::TAU / 60.0).cos()) as f32;
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
             }
-            // potong gambar supaya rasionya tidak gepeng
             let [w, h] = t.size();
-            let tinggi = (0.85 * w as f32 / h as f32 * kotak.height() / kotak.width()).min(1.0);
+            let tinggi = (0.85 * w as f32 / h as f32 * k.height() / k.width()).min(1.0);
             let uv = Rect::from_min_size(pos2(geser, (1.0 - tinggi) / 2.0), vec2(0.85, tinggi));
-            ui.painter().image(t.id(), kotak, uv, Color32::from_gray(150));
+            egui::Image::from_texture((t.id(), k.size())).uv(uv).tint(Color32::from_gray(130)).corner_radius(10).paint_at(ui, k);
         }
-        ui.painter().text(kotak.left_bottom() + vec2(16.0, -16.0), egui::Align2::LEFT_BOTTOM,
-            "Survival Utama 1.21.4", egui::FontId::proportional(24.0), Color32::WHITE);
+        let (nama, versi) = self.data.instans[self.data.pilih].clone();
+        let p = ui.painter_at(k);
+        p.text(k.left_top() + vec2(14.0, 12.0), egui::Align2::LEFT_TOP, format!("{versi}  Fabric"), egui::FontId::monospace(12.0), SIAN);
+        p.text(k.left_bottom() + vec2(14.0, -66.0), egui::Align2::LEFT_BOTTOM, nama, egui::FontId::proportional(24.0), Color32::WHITE);
+        let tombol = Rect::from_min_size(k.left_bottom() + vec2(14.0, -56.0), vec2(150.0, 42.0));
+        let main = egui::Button::new(RichText::new("▶  MAIN").size(18.0).strong().color(Color32::WHITE)).fill(UNGU);
+        if ui.put(tombol, main).clicked() {
+            self.status = "Mesin game belum tersambung"; // TODO: JNI ke Java
+        }
+        ui.painter_at(k).text(tombol.right_center() + vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, self.status, egui::FontId::proportional(12.0), REDUP);
+    }
 
-        ui.horizontal(|ui| {
-            let main = egui::Button::new(RichText::new("▶  MAIN").size(20.0).strong()).fill(UNGU);
-            if ui.add_sized([180.0, 52.0], main).clicked() {
-                self.status = "Mesin game belum tersambung"; // TODO: JNI ke Java
-            }
-            ui.label(self.status);
+    fn beranda(&mut self, ui: &mut egui::Ui) {
+        let penuh = ui.available_width();
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui(vec2(penuh * 0.66, 196.0), |ui| self.hero(ui));
+            ui.vertical(|ui| {
+                kartu(ui, "Akun aktif", |ui| {
+                    let nama = self.data.nama_akun().unwrap_or("Belum masuk");
+                    ui.label(nama);
+                    if ui.button("Kelola akun").clicked() { self.halaman = 5; }
+                });
+                kartu(ui, "Performa", |ui| {
+                    ui.label(RichText::new(format!("{} MB, {} FPS", self.opsi.ram, self.opsi.fps)).color(SIAN));
+                    if ui.button("Atur").clicked() { self.halaman = 3; }
+                });
+            });
         });
-        ui.label(RichText::new(format!("RAM {} MB, maks {} FPS", self.opsi.ram, self.opsi.fps)).color(SIAN));
-        ui.separator();
+        ui.label(RichText::new("Instans terbaru").strong());
+        let lebar = ((ui.available_width() - 24.0) / 4.0).max(110.0);
         ui.horizontal_wrapped(|ui| {
-            for (nama, info) in [("Survival Utama", "1.21.4, 24 mod"), ("Skyblock Klasik", "1.20.4, 12 mod"),
-                                 ("Lab Redstone", "1.21.1, 6 mod"), ("Arsitek Kreatif", "1.21.4, 18 mod")] {
-                let _ = ui.add_sized([170.0, 60.0], egui::Button::new(format!("{nama}\n{info}")).fill(PANEL));
+            for (i, (nama, versi)) in self.data.instans.iter().enumerate() {
+                let aktif = i == self.data.pilih;
+                let b = egui::Button::new(format!("{nama}\n{versi}")).fill(PANEL)
+                    .stroke(egui::Stroke::new(1.0, if aktif { UNGU } else { GARIS }));
+                if ui.add_sized([lebar, 56.0], b).clicked() { self.data.pilih = i; }
             }
         });
-        ui.label("Data instans masih contoh.");
     }
 
     fn pengoptimal(&mut self, ui: &mut egui::Ui) {
@@ -127,13 +135,14 @@ impl Launcher {
             if ui.button("Seimbang").clicked() { self.opsi = SEIMBANG; }
         });
         let o = &mut self.opsi;
-        ui.heading("Tampilan");
+        if o.lain.skala == 0 { o.lain = LAIN; }
+        ui.columns(2, |k| {
+            kartu(&mut k[0], "Tampilan", |ui| {
         ui.add(egui::Slider::new(&mut o.render, 2..=32).text("Render distance"));
         ui.add(egui::Slider::new(&mut o.simulasi, 5..=32).text("Simulation distance"));
         ui.checkbox(&mut o.bayangan, "Bayangan entity");
         egui::ComboBox::from_label("Partikel").show_index(ui, &mut o.partikel, 3, |i| ["Semua", "Dikurangi", "Minimal"][i]);
         let l = &mut o.lain;
-        if l.skala == 0 { *l = LAIN; }
         ui.add(egui::Slider::new(&mut l.jarak_entity, 50..=500).step_by(25.0).suffix("%").text("Jarak entity"));
         ui.add(egui::Slider::new(&mut l.skala, 50..=100).suffix("%").text("Skala resolusi"));
         ui.add(egui::Slider::new(&mut l.mipmap, 0..=4).text("Mipmap"));
@@ -141,7 +150,9 @@ impl Launcher {
         ui.checkbox(&mut l.fancy, "Grafis fancy");
         ui.checkbox(&mut l.awan, "Awan");
         ui.checkbox(&mut l.cahaya_halus, "Smooth lighting");
-        ui.heading("Performa");
+            });
+            kartu(&mut k[1], "Performa", |ui| {
+                let l = &mut o.lain;
         ui.checkbox(&mut l.layar_penuh, "Layar penuh");
         ui.checkbox(&mut l.refresh_tinggi, "Refresh rate tinggi");
         egui::ComboBox::from_label("Renderer").show_index(ui, &mut l.renderer, 3, |i| ["MobileGlues", "GL4ES", "Zink"][i]);
@@ -149,10 +160,13 @@ impl Launcher {
         ui.add(egui::Slider::new(&mut o.fps, 30..=260).text("Maks FPS"));
         ui.checkbox(&mut o.vsync, "VSync (menambah delay)");
         ui.add(egui::Slider::new(&mut o.ram, 1024..=8192).step_by(256.0).text("RAM (MB)"));
-        ui.heading("Mod optimasi");
+            });
+            kartu(&mut k[1], "Mod optimasi", |ui| {
         for (aktif, nama) in o.mods.iter_mut().zip(MODS) {
             ui.checkbox(aktif, nama);
         }
+            });
+        });
         ui.label("Pengaturan ini belum diterapkan ke game.");
     }
 }
@@ -182,20 +196,24 @@ impl eframe::App for Launcher {
         if ctx.input(|i| !i.events.is_empty()) {
             ctx.request_repaint();
         }
-        egui::TopBottomPanel::top("atas").show(ctx, |ui| {
+        #[cfg(target_os = "android")]
+        layar_penuh(ctx);
+        let bingkai = egui::Frame::new().fill(PANEL).inner_margin(8);
+        egui::SidePanel::left("laci").resizable(false).exact_width(150.0).frame(bingkai).show_animated(ctx, self.menu, |ui| {
+            ui.label(RichText::new("CrystalLauncher").strong().color(SIAN));
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                for (i, nama) in MENU.iter().enumerate() {
+                    let pilih = self.halaman == i;
+                    let b = egui::Button::new(*nama).fill(if pilih { UNGU.gamma_multiply(0.3) } else { PANEL })
+                        .stroke(egui::Stroke::new(1.0, if pilih { UNGU } else { PANEL }));
+                    if ui.add_sized([ui.available_width(), 32.0], b).clicked() { self.halaman = i; }
+                }
+            });
+        });
+        egui::TopBottomPanel::top("atas").frame(egui::Frame::new().fill(BG).inner_margin(8)).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("☰").clicked() { self.menu = !self.menu; }
                 ui.heading(MENU[self.halaman]);
-            });
-        });
-        egui::SidePanel::left("laci").resizable(false).exact_width(200.0).show_animated(ctx, self.menu, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                for (i, nama) in MENU.iter().enumerate() {
-                    if ui.add_sized([ui.available_width(), 42.0], egui::SelectableLabel::new(self.halaman == i, *nama)).clicked() {
-                        self.halaman = i;
-                        self.menu = false;
-                    }
-                }
             });
         });
         egui::CentralPanel::default().show(ctx, |ui| {
@@ -218,11 +236,38 @@ pub fn jalankan(opsi: eframe::NativeOptions) -> eframe::Result {
 }
 
 #[cfg(target_os = "android")]
+static APP: std::sync::OnceLock<winit::platform::android::activity::AndroidApp> = std::sync::OnceLock::new();
+
+// sembunyikan bar status dan navigasi setiap kali jendela mendapat fokus
+#[cfg(target_os = "android")]
+fn layar_penuh(ctx: &egui::Context) {
+    use jni::objects::{JObject, JValue};
+    let fokus = ctx.input(|i| i.focused);
+    let id = egui::Id::new("fokus");
+    let dulu = ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or(id, false), fokus));
+    let Some(app) = APP.get().filter(|_| fokus && !dulu) else { return };
+    let a = app.clone();
+    app.run_on_java_main_thread(Box::new(move || {
+        let atur = || -> jni::errors::Result<()> {
+            let vm = unsafe { jni::JavaVM::from_raw(a.vm_as_ptr().cast()) }?;
+            let mut env = vm.attach_current_thread()?;
+            let act = unsafe { JObject::from_raw(a.activity_as_ptr().cast()) };
+            let w = env.call_method(&act, "getWindow", "()Landroid/view/Window;", &[])?.l()?;
+            let v = env.call_method(&w, "getDecorView", "()Landroid/view/View;", &[])?.l()?;
+            env.call_method(&v, "setSystemUiVisibility", "(I)V", &[JValue::Int(5894)])?;
+            Ok(())
+        };
+        let _ = atur();
+    }));
+}
+
+#[cfg(target_os = "android")]
 #[no_mangle]
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
     if let Some(f) = app.internal_data_path() {
         let _ = FOLDER.set(f);
     }
+    let _ = APP.set(app.clone());
     let opsi = eframe::NativeOptions { android_app: Some(app), ..Default::default() };
     jalankan(opsi).unwrap();
 }

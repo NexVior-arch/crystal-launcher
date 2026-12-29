@@ -45,6 +45,12 @@ impl Default for Data {
     }
 }
 
+impl Data {
+    pub fn nama_akun(&self) -> Option<&str> {
+        self.akun.get(self.aktif).map(|a| a.0.as_str())
+    }
+}
+
 fn tab(ui: &mut Ui, pilih: &mut usize, nama: &[&str]) {
     ui.horizontal_wrapped(|ui| {
         for (i, n) in nama.iter().enumerate() {
@@ -59,6 +65,10 @@ fn nanti(ui: &mut Ui, label: &str) {
 }
 
 pub fn instans(ui: &mut Ui, d: &mut Data) {
+    crate::tema::kartu(ui, "", |ui| instans_isi(ui, d));
+}
+
+fn instans_isi(ui: &mut Ui, d: &mut Data) {
     ui.horizontal_wrapped(|ui| {
         ui.add(TextEdit::singleline(&mut d.baru).hint_text("Nama instans").desired_width(180.0));
         if ui.button("Buat").clicked() && !d.baru.trim().is_empty() {
@@ -83,12 +93,20 @@ pub fn instans(ui: &mut Ui, d: &mut Data) {
 }
 
 pub fn modrinth(ui: &mut Ui, d: &mut Data) {
+    crate::tema::kartu(ui, "", |ui| modrinth_isi(ui, d));
+}
+
+fn modrinth_isi(ui: &mut Ui, d: &mut Data) {
     let versi = d.instans[d.pilih].1.clone();
     let folder = crate::folder_data().join("instans").join(d.pilih.to_string());
     d.toko.tampil(ui, &versi, folder);
 }
 
 pub fn akun(ui: &mut Ui, d: &mut Data) {
+    crate::tema::kartu(ui, "", |ui| akun_isi(ui, d));
+}
+
+fn akun_isi(ui: &mut Ui, d: &mut Data) {
     nanti(ui, "Login Microsoft");
     let punya_java = d.akun.iter().any(|a| a.1);
     ui.add_enabled_ui(punya_java, |ui| {
@@ -109,6 +127,10 @@ pub fn akun(ui: &mut Ui, d: &mut Data) {
 }
 
 pub fn skin(ui: &mut Ui, d: &mut Data) {
+    crate::tema::kartu(ui, "", |ui| skin_isi(ui, d));
+}
+
+fn skin_isi(ui: &mut Ui, d: &mut Data) {
     ui.group(|ui| {
         ui.set_min_size(egui::vec2(200.0, 220.0));
         ui.centered_and_justified(|ui| ui.label("Pratinjau skin"));
@@ -123,6 +145,10 @@ pub fn skin(ui: &mut Ui, d: &mut Data) {
 }
 
 pub fn kontrol(ui: &mut Ui, d: &mut Data) {
+    crate::tema::kartu(ui, "", |ui| kontrol_isi(ui, d));
+}
+
+fn kontrol_isi(ui: &mut Ui, d: &mut Data) {
     ui.label("Satu tombol untuk satu aksi.");
     if let Some(i) = d.menunggu {
         let masukan = ui.input(|input| {
@@ -162,6 +188,10 @@ pub fn kontrol(ui: &mut Ui, d: &mut Data) {
 }
 
 pub fn pengaturan(ui: &mut Ui, d: &mut Data, gerak: &mut bool) {
+    crate::tema::kartu(ui, "", |ui| pengaturan_isi(ui, d, gerak));
+}
+
+fn pengaturan_isi(ui: &mut Ui, d: &mut Data, gerak: &mut bool) {
     ui.heading("Tampilan");
     ui.checkbox(gerak, "Latar bergerak");
     egui::ComboBox::from_label("Bahasa").show_index(ui, &mut d.bahasa, 2, |i| ["Indonesia", "English"][i]);
