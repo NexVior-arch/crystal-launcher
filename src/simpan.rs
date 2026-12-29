@@ -16,6 +16,9 @@ pub fn muat() -> Option<Simpanan> {
     let teks = std::fs::read_to_string(jalur()).ok()?;
     match serde_json::from_str::<Simpanan>(&teks) {
         Ok(mut s) if !s.data.instans.is_empty() => {
+            if s.data.ids.len() != s.data.instans.len() {
+                s.data.ids = (0..s.data.instans.len() as u32).collect();
+            }
             s.data.pilih = s.data.pilih.min(s.data.instans.len() - 1);
             Some(s)
         }

@@ -44,7 +44,22 @@ fn cari(kata: &str, jenis: &str, versi: &str) -> Result<Pesan, String> {
     Ok(Pesan::Hasil(hasil))
 }
 
-fn pasang(id: &str, jenis: &str, versi: &str, folder: &Path) -> Result<Pesan, String> {
+fn pasang_semua(awal: Vec<String>, jenis: &str, versi: &str, folder: &Path) -> Result<Pesan, String> {
+    let mut antre = awal;
+    let mut sudah = std::collections::HashSet::new();
+    let mut gagal = Vec::new();
+    while let Some(id) = antre.pop() {
+        if sudah.insert(id.clone()) {
+            if let Err(e) = pasang(&id, jenis, versi, folder, &mut antre) {
+                gagal.push(format!("{id}: {e}"));
+            }
+        }
+    }
+    let ok = sudah.len() - gagal.len();
+    Ok(Pesan::Info(format!("{ok} terpasang. {}", gagal.join(", "))))
+}
+
+fn pasang(id: &str, jenis: &str, versi: &str, folder: &Path, antre: &mut Vec<String>) -> Result<(), String> {
     let gv = format!(r#"["{versi}"]"#);
     let mut query = vec![("game_versions", gv.as_str())];
     if jenis == "mod" {
@@ -65,7 +80,12 @@ fn pasang(id: &str, jenis: &str, versi: &str, folder: &Path) -> Result<Pesan, St
     }
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     std::fs::write(folder.join(nama), isi).map_err(|e| e.to_string())?;
-    Ok(Pesan::Info(format!("Terpasang: {}", nama.to_string_lossy())))
+    for d in data[0]["dependencies"].as_array().into_iter().flatten() {
+        if d["dependency_type"] == "required" {
+            antre.extend(d["project_id"].as_str().map(str::to_owned));
+        }
+    }
+    Ok(())
 }
 
 impl Toko {
@@ -78,6 +98,18 @@ impl Toko {
             let _ = tx.send(tugas().unwrap_or_else(|e| Pesan::Info(format!("Gagal: {e}"))));
             ctx.request_repaint();
         });
+    }
+
+    pub fn pasang_banyak(&mut self, ctx: &egui::Context, daftar: Vec<String>, versi: String, folder: PathBuf) {
+        self.jalankan(ctx, move || pasang_semua(daftar, "mod", &versi, &folder));
+    }
+
+    pub fn status_kini(&mut self) -> (&str, bool) {
+        if let Some(Pesan::Info(s)) = self.rx.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.status = s;
+            self.rx = None;
+        }
+        (&self.status, self.rx.is_none())
     }
 
     pub fn tampil(&mut self, ui: &mut Ui, versi: &str, instans: PathBuf) {
@@ -121,7 +153,7 @@ impl Toko {
         }
         if let Some(id) = dipilih {
             let (v, folder) = (versi.to_owned(), instans.join(sub));
-            self.jalankan(ui.ctx(), move || pasang(&id, jenis, &v, &folder));
+            self.jalankan(ui.ctx(), move || pasang_semua(vec![id], jenis, &v, &folder));
         }
     }
 }

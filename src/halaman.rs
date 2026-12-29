@@ -10,6 +10,16 @@ pub struct Data {
     toko: crate::modrinth::Toko,
     pub instans: Vec<(String, String)>,
     pub pilih: usize,
+    pub ids: Vec<u32>,
+    client_id: String,
+    #[serde(skip)]
+    yakin_hapus: Option<usize>,
+    #[serde(skip)]
+    token: Option<String>,
+    #[serde(skip)]
+    info: String,
+    #[serde(skip)]
+    rx: Option<std::sync::mpsc::Receiver<crate::akun::Pesan>>,
     #[serde(skip)]
     baru: String,
     #[serde(skip)]
@@ -29,6 +39,12 @@ impl Default for Data {
             toko: Default::default(),
             instans: vec![("Survival Utama".into(), "1.21.4".into()), ("Lab Redstone".into(), "1.21.1".into())],
             pilih: 0,
+            ids: vec![0, 1],
+            client_id: String::new(),
+            yakin_hapus: None,
+            token: None,
+            info: String::new(),
+            rx: None,
             baru: String::new(),
             offline: String::new(),
             akun: Vec::new(),
@@ -43,7 +59,49 @@ impl Default for Data {
 
 impl Data {
     pub fn folder_instans(&self) -> std::path::PathBuf {
-        crate::folder_data().join("instans").join(self.pilih.to_string())
+        crate::folder_data().join("instans").join(self.ids[self.pilih].to_string())
+    }
+
+    fn latar_kerja(&mut self, ctx: &egui::Context, tugas: impl FnOnce(&std::sync::mpsc::Sender<crate::akun::Pesan>) -> Result<crate::akun::Pesan, String> + Send + 'static) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.rx = Some(rx);
+        self.info = "Memproses...".into();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let hasil = tugas(&tx).unwrap_or_else(|e| crate::akun::Pesan::Info(format!("Gagal: {e}")));
+            let _ = tx.send(hasil);
+            ctx.request_repaint();
+        });
+    }
+
+    fn cek_pesan(&mut self, ctx: &egui::Context) {
+        use crate::akun::Pesan;
+        let Some(rx) = &self.rx else { return };
+        ctx.request_repaint_after(std::time::Duration::from_millis(300));
+        let Ok(pesan) = rx.try_recv() else { return };
+        match pesan {
+            Pesan::Kode(k) => self.info = k,
+            Pesan::Info(s) => { self.info = s; self.rx = None; }
+            Pesan::Masuk { nama, token } => {
+                self.akun.retain(|a| !(a.1 && a.0 == nama));
+                self.akun.push((nama, true));
+                self.aktif = self.akun.len() - 1;
+                self.token = Some(token);
+                self.info = "Login berhasil".into();
+                self.rx = None;
+            }
+        }
+    }
+
+    pub fn optimasi(&mut self, ui: &mut Ui, pilihan: [bool; 5]) {
+        let (status, bebas) = self.toko.status_kini();
+        ui.label(status);
+        if ui.add_enabled(bebas, Button::new("Pasang mod yang dicentang")).clicked() {
+            let slug = ["sodium", "lithium", "ferrite-core", "immediatelyfast", "entityculling"];
+            let daftar = slug.iter().zip(pilihan).filter(|p| p.1).map(|p| p.0.to_string()).collect();
+            let folder = self.folder_instans().join("mods");
+            self.toko.pasang_banyak(ui.ctx(), daftar, self.instans[self.pilih].1.clone(), folder);
+        }
     }
 
     pub fn nama_akun(&self) -> Option<&str> {
@@ -61,6 +119,7 @@ pub fn instans(ui: &mut Ui, d: &mut Data) {
             ui.horizontal(|ui| {
                 ui.add(TextEdit::singleline(&mut d.baru).hint_text("Nama instans").desired_width(150.0));
                 if ui.button("Buat").clicked() && !d.baru.trim().is_empty() {
+                    d.ids.push(d.ids.iter().max().map_or(0, |m| m + 1));
                     d.instans.push((d.baru.trim().to_owned(), "1.21.4".into()));
                     d.pilih = d.instans.len() - 1;
                     d.baru.clear();
@@ -68,6 +127,26 @@ pub fn instans(ui: &mut Ui, d: &mut Data) {
             });
             for (i, (nama, versi)) in d.instans.iter().enumerate() {
                 ui.selectable_value(&mut d.pilih, i, format!("{nama}  ({versi})"));
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label("Versi");
+                ui.add(TextEdit::singleline(&mut d.instans[d.pilih].1).desired_width(80.0));
+            });
+            let yakin = d.yakin_hapus == Some(d.pilih);
+            let teks = if yakin { "Ketuk lagi untuk hapus beserta isinya" } else { "Hapus instans" };
+            if ui.add_enabled(d.instans.len() > 1, Button::new(teks)).clicked() {
+                if yakin {
+                    let folder = d.folder_instans();
+                    if !folder.exists() || std::fs::remove_dir_all(folder).is_ok() {
+                        d.instans.remove(d.pilih);
+                        d.ids.remove(d.pilih);
+                        d.pilih = 0;
+                    }
+                    d.yakin_hapus = None;
+                } else {
+                    d.yakin_hapus = Some(d.pilih);
+                }
             }
         });
         let folder = d.folder_instans().join("mods");
@@ -101,7 +180,7 @@ pub fn modrinth(ui: &mut Ui, d: &mut Data) {
 
 fn modrinth_isi(ui: &mut Ui, d: &mut Data) {
     let versi = d.instans[d.pilih].1.clone();
-    let folder = crate::folder_data().join("instans").join(d.pilih.to_string());
+    let folder = d.folder_instans();
     d.toko.tampil(ui, &versi, folder);
 }
 
@@ -110,7 +189,14 @@ pub fn akun(ui: &mut Ui, d: &mut Data) {
 }
 
 fn akun_isi(ui: &mut Ui, d: &mut Data) {
-    nanti(ui, "Login Microsoft");
+    d.cek_pesan(ui.ctx());
+    ui.add(TextEdit::singleline(&mut d.client_id).hint_text("Client ID Azure").desired_width(320.0));
+    let bisa = d.rx.is_none() && !d.client_id.trim().is_empty();
+    if ui.add_enabled(bisa, Button::new("Login Microsoft")).clicked() {
+        let id = d.client_id.trim().to_owned();
+        d.latar_kerja(ui.ctx(), move |tx| crate::akun::login(&id, tx));
+    }
+    ui.add(egui::Label::new(&d.info).selectable(true));
     let punya_java = d.akun.iter().any(|a| a.1);
     ui.add_enabled_ui(punya_java, |ui| {
         ui.horizontal(|ui| {
@@ -142,8 +228,15 @@ fn skin_isi(ui: &mut Ui, d: &mut Data) {
         ui.selectable_value(&mut d.slim, false, "Classic");
         ui.selectable_value(&mut d.slim, true, "Slim");
     });
-    nanti(ui, "Unggah PNG");
-    nanti(ui, "Pakai");
+    d.cek_pesan(ui.ctx());
+    ui.label(format!("Taruh skin.png di: {}", crate::folder_impor().display()));
+    if ui.add_enabled(d.token.is_some() && d.rx.is_none(), Button::new("Unggah dan pakai")).clicked() {
+        if let Some(t) = d.token.clone() {
+            let slim = d.slim;
+            d.latar_kerja(ui.ctx(), move |_| crate::akun::unggah_skin(&t, slim));
+        }
+    }
+    ui.label(&d.info);
     ui.label("Skin offline hanya terlihat di perangkat sendiri.");
 }
 

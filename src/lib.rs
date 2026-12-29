@@ -1,3 +1,4 @@
+mod akun;
 mod game;
 mod halaman;
 mod modrinth;
@@ -5,6 +6,12 @@ mod simpan;
 mod tema;
 
 static FOLDER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+static IMPOR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+pub(crate) fn folder_impor() -> std::path::PathBuf {
+    IMPOR.get().cloned().unwrap_or_else(|| folder_data().join("impor"))
+}
 
 pub(crate) fn folder_data() -> std::path::PathBuf {
     FOLDER.get().cloned().unwrap_or_else(|| "data".into())
@@ -197,6 +204,7 @@ impl Launcher {
         for (aktif, nama) in o.mods.iter_mut().zip(MODS) {
             ui.checkbox(aktif, nama);
         }
+                self.data.optimasi(ui, o.mods);
             });
         });
         ui.horizontal(|ui| {
@@ -303,6 +311,10 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         let _ = FOLDER.set(f);
     }
     let _ = APP.set(app.clone());
+    if let Some(f) = app.external_data_path() {
+        let _ = std::fs::create_dir_all(&f);
+        let _ = IMPOR.set(f);
+    }
     let opsi = eframe::NativeOptions { android_app: Some(app), ..Default::default() };
     jalankan(opsi).unwrap();
 }
