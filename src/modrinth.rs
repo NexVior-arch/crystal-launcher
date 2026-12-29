@@ -110,11 +110,13 @@ impl Toko {
         ui.label(format!("Untuk Minecraft {versi}. {}", self.status));
         let mut dipilih = None;
         for (id, judul) in &self.hasil {
-            ui.horizontal(|ui| {
-                if ui.add_enabled(bebas, egui::Button::new("Pasang")).clicked() {
-                    dipilih = Some(id.clone());
-                }
-                ui.label(judul);
+            crate::tema::kartu(ui, "", |ui| {
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(bebas, egui::Button::new("Pasang").fill(crate::tema::UNGU)).clicked() {
+                        dipilih = Some(id.clone());
+                    }
+                    ui.strong(judul);
+                });
             });
         }
         if let Some(id) = dipilih {

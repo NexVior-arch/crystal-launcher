@@ -12,14 +12,12 @@ pub struct Data {
     pub pilih: usize,
     #[serde(skip)]
     baru: String,
-    tab_instans: usize,
-    mods_aktif: [bool; 3],
     #[serde(skip)]
     offline: String,
     akun: Vec<(String, bool)>,
     aktif: usize,
     slim: bool,
-    tombol: [String; 6],
+    pub tombol: [String; 6],
     #[serde(skip)]
     menunggu: Option<usize>,
     bahasa: usize,
@@ -32,8 +30,6 @@ impl Default for Data {
             instans: vec![("Survival Utama".into(), "1.21.4".into()), ("Lab Redstone".into(), "1.21.1".into())],
             pilih: 0,
             baru: String::new(),
-            tab_instans: 0,
-            mods_aktif: [true; 3],
             offline: String::new(),
             akun: Vec::new(),
             aktif: 0,
@@ -46,18 +42,13 @@ impl Default for Data {
 }
 
 impl Data {
+    pub fn folder_instans(&self) -> std::path::PathBuf {
+        crate::folder_data().join("instans").join(self.pilih.to_string())
+    }
+
     pub fn nama_akun(&self) -> Option<&str> {
         self.akun.get(self.aktif).map(|a| a.0.as_str())
     }
-}
-
-fn tab(ui: &mut Ui, pilih: &mut usize, nama: &[&str]) {
-    ui.horizontal_wrapped(|ui| {
-        for (i, n) in nama.iter().enumerate() {
-            ui.selectable_value(pilih, i, *n);
-        }
-    });
-    ui.separator();
 }
 
 fn nanti(ui: &mut Ui, label: &str) {
@@ -65,30 +56,42 @@ fn nanti(ui: &mut Ui, label: &str) {
 }
 
 pub fn instans(ui: &mut Ui, d: &mut Data) {
-    crate::tema::kartu(ui, "", |ui| instans_isi(ui, d));
+    ui.columns(2, |k| {
+        crate::tema::kartu(&mut k[0], "Daftar instans", |ui| {
+            ui.horizontal(|ui| {
+                ui.add(TextEdit::singleline(&mut d.baru).hint_text("Nama instans").desired_width(150.0));
+                if ui.button("Buat").clicked() && !d.baru.trim().is_empty() {
+                    d.instans.push((d.baru.trim().to_owned(), "1.21.4".into()));
+                    d.pilih = d.instans.len() - 1;
+                    d.baru.clear();
+                }
+            });
+            for (i, (nama, versi)) in d.instans.iter().enumerate() {
+                ui.selectable_value(&mut d.pilih, i, format!("{nama}  ({versi})"));
+            }
+        });
+        let folder = d.folder_instans().join("mods");
+        crate::tema::kartu(&mut k[1], "Mod terpasang", |ui| daftar_mod(ui, &folder));
+    });
 }
 
-fn instans_isi(ui: &mut Ui, d: &mut Data) {
-    ui.horizontal_wrapped(|ui| {
-        ui.add(TextEdit::singleline(&mut d.baru).hint_text("Nama instans").desired_width(180.0));
-        if ui.button("Buat").clicked() && !d.baru.trim().is_empty() {
-            d.instans.push((d.baru.trim().to_owned(), "1.21.4".into()));
-            d.baru.clear();
-        }
-        nanti(ui, "Impor .mrpack");
-        nanti(ui, "Impor world .zip");
-    });
-    for (i, (nama, versi)) in d.instans.iter().enumerate() {
-        ui.selectable_value(&mut d.pilih, i, format!("{nama}  ({versi})"));
+// Mod dimatikan dengan menambah akhiran .disabled, jadi file tidak dihapus.
+fn daftar_mod(ui: &mut Ui, folder: &std::path::Path) {
+    let mut file: Vec<String> = std::fs::read_dir(folder).into_iter().flatten().flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".jar") || n.ends_with(".jar.disabled"))
+        .collect();
+    file.sort();
+    if file.is_empty() {
+        ui.label("Belum ada mod. Pasang dari menu Mod.");
     }
-    ui.separator();
-    tab(ui, &mut d.tab_instans, &["Mod", "World", "Resource pack"]);
-    if d.tab_instans == 0 {
-        for (aktif, nama) in d.mods_aktif.iter_mut().zip(["Sodium", "Lithium", "FerriteCore"]) {
-            ui.checkbox(aktif, nama);
+    for n in file {
+        let dasar = n.trim_end_matches(".disabled");
+        let mut aktif = dasar.len() == n.len();
+        if ui.checkbox(&mut aktif, dasar).changed() {
+            let tujuan = if aktif { dasar.to_owned() } else { format!("{dasar}.disabled") };
+            let _ = std::fs::rename(folder.join(&n), folder.join(tujuan));
         }
-    } else {
-        ui.label("Belum ada isi. Impor file untuk menambahkan.");
     }
 }
 

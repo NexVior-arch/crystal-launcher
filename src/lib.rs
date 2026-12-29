@@ -1,3 +1,4 @@
+mod game;
 mod halaman;
 mod modrinth;
 mod simpan;
@@ -44,9 +45,10 @@ struct Lain {
     refresh_tinggi: bool,
     renderer: usize,
     argumen: String,
+    big_core: bool,
 }
 
-const LAIN: Lain = Lain { jarak_entity: 100, skala: 100, mipmap: 0, blend: 0, awan: false, cahaya_halus: false, fancy: false, layar_penuh: true, refresh_tinggi: true, renderer: 0, argumen: String::new() };
+const LAIN: Lain = Lain { jarak_entity: 100, skala: 100, mipmap: 0, blend: 0, awan: false, cahaya_halus: false, fancy: false, layar_penuh: true, refresh_tinggi: true, renderer: 0, argumen: String::new(), big_core: true };
 
 const CPVP: Opsi = Opsi { lain: LAIN, render: 8, simulasi: 5, fps: 260, ram: 3072, vsync: false, bayangan: false, partikel: 2, mods: [true; 5] };
 const SEIMBANG: Opsi = Opsi { lain: LAIN, render: 12, simulasi: 8, fps: 120, ram: 4096, vsync: false, bayangan: true, partikel: 1, mods: [true; 5] };
@@ -129,6 +131,32 @@ impl Launcher {
         });
     }
 
+    fn terapkan(&mut self) {
+        let o = &self.opsi;
+        let l = &o.lain;
+        let mut n: Vec<(&str, String)> = vec![
+            ("renderDistance", o.render.to_string()),
+            ("simulationDistance", o.simulasi.to_string()),
+            ("maxFps", o.fps.to_string()),
+            ("enableVsync", o.vsync.to_string()),
+            ("entityShadows", o.bayangan.to_string()),
+            ("particles", o.partikel.to_string()),
+            ("entityDistanceScaling", (l.jarak_entity as f32 / 100.0).to_string()),
+            ("mipmapLevels", l.mipmap.to_string()),
+            ("biomeBlendRadius", l.blend.to_string()),
+            ("renderClouds", format!("\"{}\"", l.awan)),
+            ("ao", l.cahaya_halus.to_string()),
+            ("graphicsMode", u8::from(l.fancy).to_string()),
+            ("fullscreen", l.layar_penuh.to_string()),
+        ];
+        let kunci = ["key_key.attack", "key_key.use", "key_key.hotbar.1", "key_key.hotbar.2", "key_key.hotbar.3", "key_key.swapOffhand"];
+        n.extend(kunci.into_iter().zip(self.data.tombol.iter().map(|t| game::kode_tombol(t))));
+        self.status = match game::tulis_options(&self.data.folder_instans(), &n) {
+            Ok(()) => "options.txt tersimpan",
+            Err(_) => "Gagal menulis options.txt",
+        };
+    }
+
     fn pengoptimal(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             if ui.button("CPvP FPS Maksimal").clicked() { self.opsi = CPVP; }
@@ -153,11 +181,15 @@ impl Launcher {
             });
             kartu(&mut k[1], "Performa", |ui| {
                 let l = &mut o.lain;
+        let inti = game::big_core();
+        ui.checkbox(&mut l.big_core, "Paksa big core");
+        ui.label(RichText::new(if inti.is_empty() { "Big core tidak terdeteksi".to_owned() } else { format!("Big core: CPU {inti:?}") }).color(REDUP).size(11.0));
+        ui.label(RichText::new("Aktif setelah mesin game tersambung").color(REDUP).size(11.0));
         ui.checkbox(&mut l.layar_penuh, "Layar penuh");
         ui.checkbox(&mut l.refresh_tinggi, "Refresh rate tinggi");
         egui::ComboBox::from_label("Renderer").show_index(ui, &mut l.renderer, 3, |i| ["MobileGlues", "GL4ES", "Zink"][i]);
         ui.add(egui::TextEdit::singleline(&mut l.argumen).hint_text("Argumen Java"));
-        ui.add(egui::Slider::new(&mut o.fps, 30..=260).text("Maks FPS"));
+        ui.add(egui::Slider::new(&mut o.fps, 30..=260).custom_formatter(|v, _| if v >= 260.0 { "Tanpa batas".into() } else { format!("{v:.0}") }).text("Maks FPS"));
         ui.checkbox(&mut o.vsync, "VSync (menambah delay)");
         ui.add(egui::Slider::new(&mut o.ram, 1024..=8192).step_by(256.0).text("RAM (MB)"));
             });
@@ -167,7 +199,10 @@ impl Launcher {
         }
             });
         });
-        ui.label("Pengaturan ini belum diterapkan ke game.");
+        ui.horizontal(|ui| {
+            if ui.button("Terapkan ke instans").clicked() { self.terapkan(); }
+            ui.label(self.status);
+        });
     }
 }
 
