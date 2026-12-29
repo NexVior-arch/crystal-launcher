@@ -23,10 +23,14 @@ eframe = { version = "=0.31.1", default-features = false, features = ["x11", "wa
 
 [profile.release]
 lto = true
+opt-level = "z"
+codegen-units = 1
+panic = "abort"
 strip = true
 
 [package.metadata.android]
 package = "id.crystal.launcher"
+strip = "strip"
 build_targets = ["aarch64-linux-android"]
 
 [package.metadata.android.sdk]
@@ -35,12 +39,3 @@ target_sdk_version = 34
 
 [[package.metadata.android.uses_permission]]
 name = "android.permission.INTERNET"
-
-# APK debug ikut memakai profil kecil (tetap ditandatangani kunci debug)
-[profile.dev]
-opt-level = "z"
-debug = false
-strip = true
-lto = true
-codegen-units = 1
-panic = "abort"
