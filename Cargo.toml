@@ -35,3 +35,12 @@ target_sdk_version = 34
 
 [[package.metadata.android.uses_permission]]
 name = "android.permission.INTERNET"
+
+# APK debug ikut memakai profil kecil (tetap ditandatangani kunci debug)
+[profile.dev]
+opt-level = "z"
+debug = false
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
