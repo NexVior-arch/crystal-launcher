@@ -1,6 +1,6 @@
 [package]
 name = "crystal-launcher"
-version = "0.2.0"
+version = "0.2.2"
 edition = "2021"
 
 [lib]
@@ -31,11 +31,16 @@ strip = true
 [package.metadata.android]
 package = "id.crystal.launcher"
 strip = "strip"
+resources = "res"
 build_targets = ["aarch64-linux-android"]
 
 [package.metadata.android.sdk]
 min_sdk_version = 26
 target_sdk_version = 34
+
+[package.metadata.android.application]
+label = "CrystalLauncher"
+icon = "@mipmap/ic_launcher"
 
 [[package.metadata.android.uses_permission]]
 name = "android.permission.INTERNET"
