@@ -5,6 +5,7 @@ pub enum Pesan {
     Kode(String),
     Masuk { nama: String, token: String },
     Info(String),
+    Versi(Vec<String>),
 }
 
 fn baca(r: Result<ureq::Response, ureq::Error>, tahap: &str) -> Result<Value, String> {

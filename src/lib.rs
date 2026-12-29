@@ -2,6 +2,7 @@ mod akun;
 mod game;
 mod halaman;
 mod modrinth;
+mod pasang;
 mod simpan;
 mod tema;
 

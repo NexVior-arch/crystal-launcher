@@ -12,6 +12,9 @@ pub struct Data {
     pub pilih: usize,
     pub ids: Vec<u32>,
     client_id: String,
+    fabric: bool,
+    #[serde(skip)]
+    versi: Vec<String>,
     #[serde(skip)]
     yakin_hapus: Option<usize>,
     #[serde(skip)]
@@ -41,6 +44,8 @@ impl Default for Data {
             pilih: 0,
             ids: vec![0, 1],
             client_id: String::new(),
+            fabric: true,
+            versi: Vec::new(),
             yakin_hapus: None,
             token: None,
             info: String::new(),
@@ -80,6 +85,7 @@ impl Data {
         ctx.request_repaint_after(std::time::Duration::from_millis(300));
         let Ok(pesan) = rx.try_recv() else { return };
         match pesan {
+            Pesan::Versi(v) => { self.info = format!("{} versi", v.len()); self.versi = v; self.rx = None; }
             Pesan::Kode(k) => self.info = k,
             Pesan::Info(s) => { self.info = s; self.rx = None; }
             Pesan::Masuk { nama, token } => {
@@ -149,9 +155,34 @@ pub fn instans(ui: &mut Ui, d: &mut Data) {
                 }
             }
         });
+        crate::tema::kartu(&mut k[0], "Minecraft", |ui| minecraft(ui, d));
         let folder = d.folder_instans().join("mods");
         crate::tema::kartu(&mut k[1], "Mod terpasang", |ui| daftar_mod(ui, &folder));
     });
+}
+
+fn minecraft(ui: &mut Ui, d: &mut Data) {
+    d.cek_pesan(ui.ctx());
+    let bebas = d.rx.is_none();
+    if ui.add_enabled(bebas, Button::new("Muat daftar versi")).clicked() {
+        d.latar_kerja(ui.ctx(), |_| crate::pasang::daftar_versi());
+    }
+    let p = d.pilih;
+    egui::ComboBox::from_label("Versi").selected_text(d.instans[p].1.clone()).show_ui(ui, |ui| {
+        for v in &d.versi {
+            ui.selectable_value(&mut d.instans[p].1, v.clone(), v);
+        }
+    });
+    ui.checkbox(&mut d.fabric, "Pakai Fabric");
+    let punya = d.akun.iter().any(|a| a.1);
+    if ui.add_enabled(bebas && punya, Button::new("Instal").fill(crate::tema::UNGU)).clicked() {
+        let (v, fabric) = (d.instans[p].1.clone(), d.fabric);
+        d.latar_kerja(ui.ctx(), move |tx| crate::pasang::pasang(&v, fabric, tx));
+    }
+    if !punya {
+        ui.label("Login Microsoft dulu untuk mengunduh game.");
+    }
+    ui.label(&d.info);
 }
 
 // Mod dimatikan dengan menambah akhiran .disabled, jadi file tidak dihapus.
